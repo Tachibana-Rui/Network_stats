@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Network Stats</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <h1>Network Stats</h1>
+        <p id="subline">等待数据</p>
+      </div>
+      <div class="toolbar">
+        <label>
+          <span>Top</span>
+          <input id="topK" type="number" min="1" max="1000" value="{{ default_top_k }}" />
+        </label>
+        <label>
+          <span>分钟</span>
+          <input id="minutes" type="number" min="1" max="43200" value="{{ default_minutes }}" />
+        </label>
+        <label>
+          <span>方向</span>
+          <select id="direction">
+            <option value="all">全部</option>
+            <option value="in">入站</option>
+            <option value="out">出站</option>
+          </select>
+        </label>
+        <button id="refreshButton" type="button">刷新</button>
+        {% if auth_enabled %}
+        <form method="post" action="/logout" class="logout-form">
+          <button type="submit">退出</button>
+        </form>
+        {% endif %}
+      </div>
+    </header>
+
+    <main>
+      <section class="status-grid">
+        <article>
+          <span class="label">当前连接</span>
+          <strong id="activeConnections">0</strong>
+          <small id="connectionBreakdown">EST 0 / LISTEN 0</small>
+        </article>
+        <article>
+          <span class="label">日志大小</span>
+          <strong id="logSize">0 B</strong>
+          <small id="logPath">logs/netstats.log</small>
+        </article>
+        <article>
+          <span class="label">数据库大小</span>
+          <strong id="dbSize">0 B</strong>
+          <small id="bucketRows">0 rows</small>
+        </article>
+        <article>
+          <span class="label">封禁 IP</span>
+          <strong id="blockedCount">0</strong>
+          <small id="collectorState">collector</small>
+        </article>
+      </section>
+
+      <section class="table-section">
+        <div class="section-head">
+          <h2>流量 Top IP</h2>
+          <button id="blockTopButton" type="button">封禁当前 Top K</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>IP</th>
+                <th>入站</th>
+                <th>出站</th>
+                <th>总量</th>
+                <th>最后出现</th>
+                <th>状态</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="topBody">
+              <tr>
+                <td colspan="7" class="empty">暂无数据</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      window.NETSTATS = {
+        refreshSeconds: {{ refresh_seconds }},
+        authEnabled: {{ "true" if auth_enabled else "false" }}
+      };
+    </script>
+    <script src="/static/app.js"></script>
+  </body>
+</html>

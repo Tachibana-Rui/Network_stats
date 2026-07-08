@@ -1,0 +1,48 @@
+server:
+  host: 0.0.0.0
+  port: 8080
+
+database:
+  path: data/netstats.db
+
+logging:
+  file: logs/netstats.log
+  level: INFO
+  max_bytes: 10485760
+  backup_count: 3
+
+auth:
+  enabled: true
+  # Set a long random value before exposing the service publicly.
+  # When enabled and left empty, the dashboard fails closed until you configure it.
+  # APIs also accept it through X-Admin-Token or Authorization: Bearer <token>.
+  admin_token: ""
+  session_cookie_name: netstats_session
+  session_max_age_seconds: 86400
+  secure_cookie: false
+
+collector:
+  enabled: true
+  poll_interval_seconds: 30
+  bucket_seconds: 60
+  max_tracked_ips: 20000
+  retention_days: 7
+
+nftables:
+  enabled: true
+  nft_bin: nft
+  table: netstats
+  set_timeout_seconds: 1800
+  initialize_ruleset: true
+  trusted_cidrs:
+    - 127.0.0.0/8
+    - ::1/128
+  ignore_private_cidrs: false
+  block:
+    inbound: true
+    outbound: false
+
+web:
+  default_top_k: 20
+  default_minutes: 60
+  refresh_seconds: 5
