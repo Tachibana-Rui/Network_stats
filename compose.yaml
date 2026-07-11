@@ -1,0 +1,17 @@
+services:
+  netstats:
+    build:
+      context: .
+    image: network-stats:latest
+    container_name: network-stats
+    restart: unless-stopped
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    volumes:
+      - ./config.container.yaml:/app/config.yaml:ro
+      - ./data:/var/lib/netstats
+      - ./logs:/var/log/netstats
+    security_opt:
+      - no-new-privileges:true

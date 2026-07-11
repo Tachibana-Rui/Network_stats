@@ -1,0 +1,78 @@
+server:
+  host: 0.0.0.0
+  port: 8080
+
+database:
+  path: /var/lib/netstats/netstats.db
+
+logging:
+  file: /var/log/netstats/netstats.log
+  level: INFO
+  max_bytes: 10485760
+  backup_count: 3
+
+auth:
+  enabled: true
+  # Replace this before deployment:
+  #   openssl rand -hex 32
+  admin_token: ""
+  session_cookie_name: netstats_session
+  session_max_age_seconds: 86400
+  # Set true when the dashboard is served through HTTPS.
+  secure_cookie: false
+
+collector:
+  enabled: true
+  poll_interval_seconds: 30
+  bucket_seconds: 60
+  max_tracked_ips: 20000
+  retention_days: 7
+
+nftables:
+  enabled: true
+  nft_bin: nft
+  table: netstats
+  set_timeout_seconds: 1800
+  scan_timeout_seconds: 300
+  initialize_ruleset: true
+  trusted_cidrs:
+    - 127.0.0.0/8
+    - ::1/128
+  ignore_private_cidrs: false
+  block:
+    inbound: true
+    outbound: false
+
+web:
+  default_top_k: 20
+  default_minutes: 60
+  refresh_seconds: 5
+
+metadata:
+  enabled: true
+  geo_url_template: https://ipwho.is/{ip}
+  http_proxy: ""
+  cache_ttl_seconds: 86400
+  negative_ttl_seconds: 3600
+  private_ttl_seconds: 604800
+  hostname_timeout_seconds: 1.5
+  request_timeout_seconds: 3.0
+  max_workers: 6
+  max_resolve_per_request: 20
+
+detection:
+  enabled: true
+  port_scan_window_seconds: 300
+  port_scan_min_ports: 10
+  port_scan_min_packets: 10
+  max_events: 50
+
+budget:
+  enabled: true
+  # Lightsail transfer allowance: count inbound + outbound together.
+  monthly_limit_bytes: 2000000000000
+  warning_ratio: 0.75
+  critical_ratio: 0.90
+  protect_ratio: 0.98
+  # Default is alert/status only to avoid accidentally locking out SSH/HTTP.
+  auto_protect: false

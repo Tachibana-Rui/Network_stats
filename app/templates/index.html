@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Network Stats</title>
-    <link rel="stylesheet" href="/static/styles.css" />
+    <link rel="stylesheet" href="/static/styles.css?v=safe-main-20260711-1" />
   </head>
   <body>
     <header class="topbar">
@@ -13,22 +13,7 @@
         <p id="subline">等待数据</p>
       </div>
       <div class="toolbar">
-        <label>
-          <span>Top</span>
-          <input id="topK" type="number" min="1" max="1000" value="{{ default_top_k }}" />
-        </label>
-        <label>
-          <span>分钟</span>
-          <input id="minutes" type="number" min="1" max="43200" value="{{ default_minutes }}" />
-        </label>
-        <label>
-          <span>方向</span>
-          <select id="direction">
-            <option value="all">全部</option>
-            <option value="in">入站</option>
-            <option value="out">出站</option>
-          </select>
-        </label>
+        <button id="toggleBlocksButton" type="button">查看已封禁 IP</button>
         <button id="refreshButton" type="button">刷新</button>
         {% if auth_enabled %}
         <form method="post" action="/logout" class="logout-form">
@@ -39,6 +24,16 @@
     </header>
 
     <main>
+      <section class="blocks-section is-collapsed" id="blocksPanel">
+        <div class="section-head">
+          <h2>已封禁 IP</h2>
+          <button id="refreshBlocksButton" type="button">刷新封禁列表</button>
+        </div>
+        <div class="block-list" id="blockList">
+          <div class="empty suspicious-empty">暂无封禁 IP</div>
+        </div>
+      </section>
+
       <section class="status-grid">
         <article>
           <span class="label">当前连接</span>
@@ -60,29 +55,213 @@
           <strong id="blockedCount">0</strong>
           <small id="collectorState">collector</small>
         </article>
+        <article class="budget-card">
+          <span class="label">月度流量预算</span>
+          <strong id="budgetUsage">0 B</strong>
+          <small id="budgetState">0% / 2 TB</small>
+          <div class="budget-editor">
+            <input id="budgetLimitGb" type="number" step="0.01" value="2000" title="-1 表示无限制" />
+            <span>GB</span>
+            <button id="saveBudgetButton" type="button">保存</button>
+          </div>
+          <div class="budget-bar"><span id="budgetBar"></span></div>
+        </article>
       </section>
 
-      <section class="table-section">
+      <nav class="tabs" aria-label="主内容">
+        <button class="tab-button active" type="button" data-tab="ipTab">流量 Top IP</button>
+        <button class="tab-button" type="button" data-tab="portTab">按端口统计</button>
+        <button class="tab-button" type="button" data-tab="suspiciousTab">可疑行为探测</button>
+      </nav>
+
+      <section class="tab-panel active" id="ipTab">
         <div class="section-head">
           <h2>流量 Top IP</h2>
-          <button id="blockTopButton" type="button">封禁当前 Top K</button>
+          <div class="section-actions">
+            <label>
+              <span>显示记录条数</span>
+              <input id="ipLimit" type="number" min="1" max="1000" value="{{ default_top_k }}" />
+            </label>
+            <label>
+              <span>分钟</span>
+              <input id="ipMinutes" type="number" min="1" max="43200" value="{{ default_minutes }}" />
+            </label>
+            <label>
+              <span>方向</span>
+              <select id="ipDirection">
+                <option value="all">全部</option>
+                <option value="in">入站</option>
+                <option value="out">出站</option>
+              </select>
+            </label>
+            <label>
+              <span>IP 版本</span>
+              <select id="ipVersion">
+                <option value="all">全部</option>
+                <option value="4">IPv4</option>
+                <option value="6">IPv6</option>
+              </select>
+            </label>
+            <label class="filter-label">
+              <span>过滤规则</span>
+              <input id="filterExpr" type="text" placeholder="in&gt;10GB, host:amazon" />
+            </label>
+          </div>
+        </div>
+        <div class="section-actions table-toolbar">
+          <button id="blockSelectedButton" type="button">封禁选中</button>
+          <input id="manualIps" type="text" placeholder="指定 IP，逗号/空格分隔" />
+          <button id="blockManualButton" type="button">封禁指定 IP</button>
+          <button id="blockTopButton" type="button">封禁当前记录</button>
         </div>
         <div class="table-wrap">
-          <table>
+          <table id="topTable">
+            <colgroup>
+              <col data-col="ops" style="width: 132px" />
+              <col data-col="ip" style="width: 300px" />
+              <col data-col="host" style="width: 220px" />
+              <col data-col="meta" style="width: 210px" />
+              <col data-col="in" style="width: 110px" />
+              <col data-col="out" style="width: 110px" />
+              <col data-col="total" style="width: 110px" />
+              <col data-col="last" style="width: 160px" />
+              <col data-col="status" style="width: 96px" />
+            </colgroup>
             <thead>
               <tr>
-                <th>IP</th>
-                <th>入站</th>
-                <th>出站</th>
-                <th>总量</th>
-                <th>最后出现</th>
-                <th>状态</th>
-                <th>操作</th>
+                <th data-col="ops">
+                  <label class="check-head">
+                    <input id="selectAllRows" type="checkbox" />
+                    <span>操作</span>
+                  </label>
+                </th>
+                <th data-col="ip">IP</th>
+                <th data-col="host">Host Name</th>
+                <th data-col="meta">归属 / ISP</th>
+                <th data-col="in">入站</th>
+                <th data-col="out">出站</th>
+                <th data-col="total">总量</th>
+                <th data-col="last">最后出现</th>
+                <th data-col="status">状态</th>
               </tr>
             </thead>
             <tbody id="topBody">
               <tr>
-                <td colspan="7" class="empty">暂无数据</td>
+                <td colspan="9" class="empty">暂无数据</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="tab-panel" id="portTab">
+        <div class="section-head">
+          <h2>按端口统计</h2>
+          <div class="section-actions">
+            <label>
+              <span>显示记录条数</span>
+              <input id="portLimit" type="number" min="1" max="1000" value="{{ default_top_k }}" />
+            </label>
+            <label>
+              <span>分钟</span>
+              <input id="portMinutes" type="number" min="1" max="43200" value="{{ default_minutes }}" />
+            </label>
+            <label>
+              <span>方向</span>
+              <select id="portDirection">
+                <option value="all">全部</option>
+                <option value="in">入站</option>
+                <option value="out">出站</option>
+              </select>
+            </label>
+            <label>
+              <span>协议</span>
+              <select id="portProtocol">
+                <option value="all">TCP + UDP</option>
+                <option value="tcp">TCP</option>
+                <option value="udp">UDP</option>
+              </select>
+            </label>
+            <button id="refreshPortsButton" type="button">刷新端口</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="portTable">
+            <colgroup>
+              <col data-col="protocol" style="width: 78px" />
+              <col data-col="port" style="width: 86px" />
+              <col data-col="peer" style="width: 280px" />
+              <col data-col="host" style="width: 220px" />
+              <col data-col="meta" style="width: 220px" />
+              <col data-col="in" style="width: 110px" />
+              <col data-col="out" style="width: 110px" />
+              <col data-col="total" style="width: 110px" />
+              <col data-col="in_packets" style="width: 110px" />
+              <col data-col="out_packets" style="width: 110px" />
+              <col data-col="last" style="width: 160px" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th data-col="protocol">协议</th>
+                <th data-col="port">端口</th>
+                <th data-col="peer">对端 IP</th>
+                <th data-col="host">Host Name</th>
+                <th data-col="meta">归属 / ISP</th>
+                <th data-col="in">入站</th>
+                <th data-col="out">出站</th>
+                <th data-col="total">总量</th>
+                <th data-col="in_packets">入站包</th>
+                <th data-col="out_packets">出站包</th>
+                <th data-col="last">最后出现</th>
+              </tr>
+            </thead>
+            <tbody id="portBody">
+              <tr>
+                <td colspan="11" class="empty">暂无端口数据</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="tab-panel" id="suspiciousTab">
+        <div class="section-head">
+          <h2>可疑行为探测</h2>
+          <div class="section-actions">
+            <label>
+              <span>显示记录条数</span>
+              <input id="suspiciousLimit" type="number" min="1" max="200" value="50" />
+            </label>
+            <button id="refreshSuspiciousButton" type="button">刷新可疑记录</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="suspiciousTable">
+            <colgroup>
+              <col data-col="severity" style="width: 90px" />
+              <col data-col="ip" style="width: 280px" />
+              <col data-col="kind" style="width: 120px" />
+              <col data-col="summary" style="width: 320px" />
+              <col data-col="ports" style="width: 220px" />
+              <col data-col="last" style="width: 160px" />
+              <col data-col="count" style="width: 90px" />
+              <col data-col="ops" style="width: 140px" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th data-col="severity">级别</th>
+                <th data-col="ip">IP</th>
+                <th data-col="kind">类型</th>
+                <th data-col="summary">摘要</th>
+                <th data-col="ports">端口样本</th>
+                <th data-col="last">最后出现</th>
+                <th data-col="count">次数</th>
+                <th data-col="ops">操作</th>
+              </tr>
+            </thead>
+            <tbody id="suspiciousBody">
+              <tr>
+                <td colspan="8" class="empty">暂无可疑记录</td>
               </tr>
             </tbody>
           </table>
@@ -96,6 +275,6 @@
         authEnabled: {{ "true" if auth_enabled else "false" }}
       };
     </script>
-    <script src="/static/app.js"></script>
+    <script src="/static/app.js?v=safe-main-20260711-1"></script>
   </body>
 </html>

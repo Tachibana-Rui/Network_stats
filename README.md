@@ -38,6 +38,117 @@ server:
 http://服务器IP:8080/
 ```
 
+## 容器化部署
+
+如果要统计和封禁宿主机网络，容器需要共享宿主机网络命名空间，并获得 `NET_ADMIN` 权限。项目已提供：
+
+```text
+Dockerfile
+compose.yaml
+config.container.yaml
+```
+
+### 服务器上直接构建
+
+先生成管理口令：
+
+```bash
+openssl rand -hex 32
+```
+
+把生成的值写入 `config.container.yaml`：
+
+```yaml
+auth:
+  enabled: true
+  admin_token: "your-generated-token"
+```
+
+启动：
+
+```bash
+docker compose up -d --build
+```
+
+查看日志：
+
+```bash
+docker logs -f network-stats
+```
+
+检查健康状态：
+
+```bash
+curl http://127.0.0.1:8080/api/health
+```
+
+浏览器访问：
+
+```text
+http://服务器IP:8080/
+```
+
+### 离线打包传到服务器
+
+在构建机上：
+
+```bash
+docker build -t network-stats:latest .
+docker save network-stats:latest | gzip > network-stats.tar.gz
+```
+
+把这些文件传到服务器：
+
+```text
+network-stats.tar.gz
+compose.yaml
+config.container.yaml
+```
+
+服务器上：
+
+```bash
+gunzip -c network-stats.tar.gz | docker load
+mkdir -p data logs
+docker compose up -d
+```
+
+### compose 配置说明
+
+`compose.yaml` 默认使用：
+
+```yaml
+network_mode: host
+cap_add:
+  - NET_ADMIN
+  - NET_RAW
+```
+
+这让容器内的 `nft` 命令作用于宿主机网络命名空间。因为使用了 `network_mode: host`，不要再配置 `ports:`；监听端口由 `config.container.yaml` 的 `server.port` 决定。
+
+SQLite 和日志通过卷持久化：
+
+```yaml
+volumes:
+  - ./config.container.yaml:/app/config.yaml:ro
+  - ./data:/var/lib/netstats
+  - ./logs:/var/log/netstats
+```
+
+如果只想运行 Web 页面和状态检查，不操作宿主机 nftables，可以在 `config.container.yaml` 中关闭：
+
+```yaml
+nftables:
+  enabled: false
+```
+
+同时可以从 `compose.yaml` 中移除 `network_mode: host` 和 `cap_add`，改成普通端口映射：
+
+```yaml
+ports:
+  - "8080:8080"
+```
+
 ## Linux 权限
 
 nftables 统计和封禁需要 root 或 `CAP_NET_ADMIN`。如果只是查看页面、连接数、日志大小，可以把 `config.yaml` 中的 `nftables.enabled` 设为 `false`。

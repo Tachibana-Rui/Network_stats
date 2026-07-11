@@ -56,6 +56,7 @@ class NftablesConfig:
     nft_bin: str = "nft"
     table: str = "netstats"
     set_timeout_seconds: int = 1800
+    scan_timeout_seconds: int = 300
     initialize_ruleset: bool = True
     trusted_cidrs: list[str] = field(default_factory=lambda: ["127.0.0.0/8", "::1/128"])
     ignore_private_cidrs: bool = False
@@ -70,6 +71,39 @@ class WebConfig:
 
 
 @dataclass(frozen=True)
+class MetadataConfig:
+    enabled: bool = True
+    geo_url_template: str = "https://ipwho.is/{ip}"
+    http_proxy: str = ""
+    cache_ttl_seconds: int = 86400
+    negative_ttl_seconds: int = 3600
+    private_ttl_seconds: int = 604800
+    hostname_timeout_seconds: float = 1.5
+    request_timeout_seconds: float = 3.0
+    max_workers: int = 6
+    max_resolve_per_request: int = 20
+
+
+@dataclass(frozen=True)
+class DetectionConfig:
+    enabled: bool = True
+    port_scan_window_seconds: int = 300
+    port_scan_min_ports: int = 10
+    port_scan_min_packets: int = 10
+    max_events: int = 50
+
+
+@dataclass(frozen=True)
+class BudgetConfig:
+    enabled: bool = True
+    monthly_limit_bytes: int = 2_000_000_000_000
+    warning_ratio: float = 0.75
+    critical_ratio: float = 0.90
+    protect_ratio: float = 0.98
+    auto_protect: bool = False
+
+
+@dataclass(frozen=True)
 class AppConfig:
     config_path: Path
     server: ServerConfig
@@ -79,6 +113,9 @@ class AppConfig:
     collector: CollectorConfig
     nftables: NftablesConfig
     web: WebConfig
+    metadata: MetadataConfig
+    detection: DetectionConfig
+    budget: BudgetConfig
 
 
 def load_config(path: str | Path = "config.yaml") -> AppConfig:
@@ -97,6 +134,9 @@ def load_config(path: str | Path = "config.yaml") -> AppConfig:
     nft_raw = _section(raw, "nftables")
     nft_block_raw = _section(nft_raw, "block")
     web_raw = _section(raw, "web")
+    metadata_raw = _section(raw, "metadata")
+    detection_raw = _section(raw, "detection")
+    budget_raw = _section(raw, "budget")
 
     return AppConfig(
         config_path=config_path,
@@ -135,6 +175,7 @@ def load_config(path: str | Path = "config.yaml") -> AppConfig:
             nft_bin=str(nft_raw.get("nft_bin", "nft")),
             table=str(nft_raw.get("table", "netstats")),
             set_timeout_seconds=max(10, int(nft_raw.get("set_timeout_seconds", 1800))),
+            scan_timeout_seconds=max(30, int(nft_raw.get("scan_timeout_seconds", 300))),
             initialize_ruleset=bool(nft_raw.get("initialize_ruleset", True)),
             trusted_cidrs=list(nft_raw.get("trusted_cidrs", ["127.0.0.0/8", "::1/128"])),
             ignore_private_cidrs=bool(nft_raw.get("ignore_private_cidrs", False)),
@@ -147,6 +188,45 @@ def load_config(path: str | Path = "config.yaml") -> AppConfig:
             default_top_k=max(1, int(web_raw.get("default_top_k", 20))),
             default_minutes=max(1, int(web_raw.get("default_minutes", 60))),
             refresh_seconds=max(1, int(web_raw.get("refresh_seconds", 5))),
+        ),
+        metadata=MetadataConfig(
+            enabled=bool(metadata_raw.get("enabled", True)),
+            geo_url_template=str(metadata_raw.get("geo_url_template", "https://ipwho.is/{ip}")),
+            http_proxy=str(metadata_raw.get("http_proxy", "")),
+            cache_ttl_seconds=max(60, int(metadata_raw.get("cache_ttl_seconds", 86400))),
+            negative_ttl_seconds=max(60, int(metadata_raw.get("negative_ttl_seconds", 3600))),
+            private_ttl_seconds=max(60, int(metadata_raw.get("private_ttl_seconds", 604800))),
+            hostname_timeout_seconds=max(
+                0.1,
+                float(metadata_raw.get("hostname_timeout_seconds", 1.5)),
+            ),
+            request_timeout_seconds=max(
+                0.1,
+                float(metadata_raw.get("request_timeout_seconds", 3.0)),
+            ),
+            max_workers=max(1, int(metadata_raw.get("max_workers", 6))),
+            max_resolve_per_request=max(
+                0,
+                int(metadata_raw.get("max_resolve_per_request", 20)),
+            ),
+        ),
+        detection=DetectionConfig(
+            enabled=bool(detection_raw.get("enabled", True)),
+            port_scan_window_seconds=max(
+                30,
+                int(detection_raw.get("port_scan_window_seconds", 300)),
+            ),
+            port_scan_min_ports=max(2, int(detection_raw.get("port_scan_min_ports", 10))),
+            port_scan_min_packets=max(1, int(detection_raw.get("port_scan_min_packets", 10))),
+            max_events=max(1, int(detection_raw.get("max_events", 50))),
+        ),
+        budget=BudgetConfig(
+            enabled=bool(budget_raw.get("enabled", True)),
+            monthly_limit_bytes=int(budget_raw.get("monthly_limit_bytes", 2_000_000_000_000)),
+            warning_ratio=_ratio(budget_raw.get("warning_ratio", 0.75), 0.75),
+            critical_ratio=_ratio(budget_raw.get("critical_ratio", 0.90), 0.90),
+            protect_ratio=_ratio(budget_raw.get("protect_ratio", 0.98), 0.98),
+            auto_protect=bool(budget_raw.get("auto_protect", False)),
         ),
     )
 
@@ -163,3 +243,11 @@ def _resolve_path(value: Any, base_dir: Path) -> Path:
     if path.is_absolute():
         return path
     return (base_dir / path).resolve()
+
+
+def _ratio(value: Any, default: float) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        number = default
+    return min(1.0, max(0.0, number))

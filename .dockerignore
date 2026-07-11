@@ -1,0 +1,13 @@
+.git
+.venv
+__pycache__
+*.pyc
+
+data
+logs
+
+*.db
+*.db-*
+*.log
+
+Network_stats.code-workspace
