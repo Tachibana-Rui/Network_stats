@@ -1,4 +1,5 @@
 # Network Stats
+<img width="2559" height="716" alt="network_stats_screenshot" src="https://github.com/user-attachments/assets/73d2c787-0f3e-4f9b-b2ea-0c70c94e2da3" />
 
 轻量级 Linux 本机网络连接统计工具。初版包含：
 
